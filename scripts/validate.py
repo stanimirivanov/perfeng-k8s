@@ -1480,6 +1480,7 @@ def validate() -> None:
     contained_definition.validate()
     for promotion in kubernetes_bundle.PROMOTIONS:
         kubernetes_bundle.validate(promotion.root, promotion)
+    kubernetes_bundle.validate_checkout()
 
 
 def main() -> int:

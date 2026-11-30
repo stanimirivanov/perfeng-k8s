@@ -10,6 +10,12 @@ Immutable reviewed deployment input binding exact policies, workload selections,
 **Runtime Input Package**
 Content-addressed non-secret runtime settings and exact Registry Bundle files prepared for mounting.
 
+**Checkout Environment Identity**
+Versioned description of the execution environment used to attribute checkout results.
+
+**Cluster Incarnation**
+One lifetime of a provisioned cluster, from creation through teardown.
+
 **Execution Job Template**
 Reviewed reusable Kubernetes Job definition for a contained benchmark or an analysis phase.
 

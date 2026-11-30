@@ -1,8 +1,11 @@
-"""Validate the promoted contained integration cohort without changing historical bundles."""
+"""Validate the reviewed local kind integration and checkout bundles."""
 
 from __future__ import annotations
 
 import copy
+import json
+import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -15,6 +18,21 @@ from scripts import contained_inputs as inputs
 
 ROOT = contracts.ROOT
 BUNDLE = ROOT / "bundles/local-kind-integration/1.0.0"
+CHECKOUT_BUNDLE = ROOT / "bundles/local-kind-checkout/1.0.0"
+CHECKOUT_DESCRIPTOR = "identities/checkout-environment.json"
+CHECKOUT_DESCRIPTOR_SHA256 = "adc1fb60f6ef1f64f62084cb4bc902fefa468226f6b1f9616fd700a0ac9a3024"
+CHECKOUT_SOURCE_REVISION = "4c762262422420a1a223e1d56c2c469ab1c38c89"
+# SHA-256 of compact, sorted path-to-SHA-256 JSON built from the reviewed Git blobs.
+CHECKOUT_SOURCE_SHA256 = "dda9199dbba015927f3510889e93508dca688d604739550c5d022b3dfa40d401"
+CHECKOUT_TRANSFER_TEMPLATES = {"jobs/analysis.yaml", "jobs/reporting.yaml"}
+CHECKOUT_SOURCE_FILES = CHECKOUT_TRANSFER_TEMPLATES | {
+    "identities/analysis-image.json",
+    "identities/catalogue.json",
+    "identities/k6-image.json",
+    "identities/workloads/checkout-smoke.json",
+    "jobs/checkout.json",
+    "policies/checkout-smoke.json",
+}
 LEGACY = ROOT / "bundles/local-kind-windows/1.1.3"
 VALIDATOR_REVISION = "703d9d11fda3f94e52b4cf4fad749d73cf52247f"
 RUNNER_IMAGE = (
@@ -302,4 +320,106 @@ def validate(root: Path = BUNDLE, promotion: Promotion = ORIGINAL) -> None:
     require(
         document(root, "registry.json") == registry(root, promotion),
         "registry identity, admission or authorization differs",
+    )
+
+
+def validate_checkout_inventory(root: Path, files: set[str]) -> None:
+    """Scan only reviewed directories and fail as soon as an entry is unexpected."""
+    expected = {Path(name) for name in files}
+    directories = {parent for path in expected for parent in path.parents}
+    pending = [Path(".")]
+    require(root.is_dir(), "unexpected checkout inventory")
+    require(not root.is_symlink() and not root.is_junction(), "redirected bundle member")
+    while pending:
+        directory = pending.pop()
+        with os.scandir(root / directory) as entries:
+            for entry in entries:
+                path = directory / entry.name
+                require(
+                    not entry.is_symlink() and not (root / path).is_junction(),
+                    "redirected bundle member",
+                )
+                if path in directories:
+                    require(entry.is_dir(follow_symlinks=False), "unexpected checkout inventory")
+                    pending.append(path)
+                else:
+                    require(
+                        path in expected and entry.is_file(follow_symlinks=False),
+                        "unexpected checkout inventory",
+                    )
+                    expected.remove(path)
+    require(not expected, "missing checkout inventory")
+
+
+def checkout_transfer_bytes(source: bytes) -> bytes:
+    """Add native resource bounds while preserving all inherited template and shell bytes."""
+    for field, quantity in ((b"requests", b"64Mi"), (b"limits", b"256Mi")):
+        resource_line = (
+            rb"(?m)^(            " + field + rb": \{cpu: [^,\r\n]+, memory: [^}\r\n]+)\}$"
+        )
+        source, count = re.subn(
+            resource_line, rb"\g<1>, ephemeral-storage: " + quantity + b"}", source
+        )
+        require(count == 3, "reviewed checkout transfer resource lines differ")
+    return source
+
+
+def validate_checkout(root: Path = CHECKOUT_BUNDLE) -> None:
+    """Verify the checkout selection and its independent Linux profile offline."""
+    files = CHECKOUT_SOURCE_FILES | {CHECKOUT_DESCRIPTOR, "registry.json"}
+    validate_checkout_inventory(root, files | {"README.md", "provenance.json"})
+    actual = {name: read(root, name) for name in sorted(files)}
+    require(
+        document(root, "provenance.json")
+        == {
+            "schemaVersion": 1,
+            "checkoutSource": {
+                "repository": "https://github.com/stanimirivanov/perfeng-k8s",
+                "gitSha": CHECKOUT_SOURCE_REVISION,
+                "path": REBUILT.root.relative_to(ROOT).as_posix(),
+            },
+            "controlPlaneValidator": {
+                "repository": "https://github.com/stanimirivanov/perfeng-control-plane",
+                "gitSha": VALIDATOR_REVISION,
+            },
+            "files": {name: inputs.digest(content) for name, content in actual.items()},
+        },
+        "checkout provenance or file checksum differs",
+    )
+    source = {name: read(REBUILT.root, name) for name in sorted(CHECKOUT_SOURCE_FILES)}
+    source_hashes = {name: inputs.digest(content) for name, content in source.items()}
+    require(
+        inputs.digest(json.dumps(source_hashes, sort_keys=True, separators=(",", ":")).encode())
+        == CHECKOUT_SOURCE_SHA256,
+        "reviewed checkout source checksum differs",
+    )
+    for name, content in source.items():
+        expected = (
+            checkout_transfer_bytes(content) if name in CHECKOUT_TRANSFER_TEMPLATES else content
+        )
+        require(actual[name] == expected, name + " checkout source bytes differ")
+
+    descriptor_bytes = actual[CHECKOUT_DESCRIPTOR]
+    require(
+        inputs.digest(descriptor_bytes) == CHECKOUT_DESCRIPTOR_SHA256,
+        "reviewed checkout environment descriptor bytes differ",
+    )
+    descriptor = inputs.object_json(descriptor_bytes)
+    profile = json.dumps(
+        descriptor["cluster"], ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    ).encode("utf-8")
+    checkout = next(
+        entry
+        for entry in document(REBUILT.root, "registry.json")["entries"]
+        if entry["testId"] == "checkout-api"
+    )
+    checkout["environment"] = {
+        "id": descriptor["id"],
+        "version": descriptor["version"],
+        "sha256": CHECKOUT_DESCRIPTOR_SHA256,
+        "fingerprint": inputs.digest(profile),
+    }
+    require(
+        actual["registry.json"] == inputs.encode({"schemaVersion": 1, "entries": [checkout]}),
+        "checkout registry identity, admission or authorization differs",
     )
