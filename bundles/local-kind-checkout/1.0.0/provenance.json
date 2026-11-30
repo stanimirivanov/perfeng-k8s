@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "checkoutSource": {
+    "repository": "https://github.com/stanimirivanov/perfeng-k8s",
+    "gitSha": "4c762262422420a1a223e1d56c2c469ab1c38c89",
+    "path": "bundles/local-kind-integration/1.0.1"
+  },
+  "controlPlaneValidator": {
+    "repository": "https://github.com/stanimirivanov/perfeng-control-plane",
+    "gitSha": "703d9d11fda3f94e52b4cf4fad749d73cf52247f"
+  },
+  "files": {
+    "identities/analysis-image.json": "69a68be22b84b2d8b8bd75a50411a93447eb2acde908b5e0de1e740aa2487136",
+    "identities/catalogue.json": "2bc8a419049d22868bcbd5d40dbfb6de685306a0ce0be5941a4f6806efd61a18",
+    "identities/checkout-environment.json": "adc1fb60f6ef1f64f62084cb4bc902fefa468226f6b1f9616fd700a0ac9a3024",
+    "identities/k6-image.json": "e98cac0626a9fa211f2e0447e38e1d77eab1da41ceff4c58d6abf051d46f1309",
+    "identities/workloads/checkout-smoke.json": "a051d5beba6b0631e9592cf28148aec32f4b396f79d2ed5268b318ec1191ce0c",
+    "jobs/analysis.yaml": "12f09ed28e1c9a1ec183071b1baf87bc75ac40e830cf8617f6afedd5e0d0af2d",
+    "jobs/checkout.json": "fabfa2b8154397fb4d97ec39531d066c409dd80ffe4f13538d7f2b14e0873935",
+    "jobs/reporting.yaml": "a5ecb48bf9e04233e0ddda44b088478ce8c61e61e3306381576adabd3c5fca6d",
+    "policies/checkout-smoke.json": "e64925fbc0c95880be672687c123a182917d129bc472edff07cac3e1f699abf1",
+    "registry.json": "53f6716ea157a536b655c1b6170a189fa3b4e94a23fba01f403e2d2a05c548dd"
+  }
+}

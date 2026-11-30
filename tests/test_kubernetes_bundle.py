@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 import yaml
 
@@ -182,3 +183,79 @@ class RequalifiedKubernetesBundleTests(KubernetesBundleTests):
             )
             with self.assertRaisesRegex(ValueError, "accepted environment bytes"):
                 bundle.validate(root, self.promotion)
+
+
+class CheckoutBundleTests(unittest.TestCase):
+    bundle_root = bundle.ROOT / "bundles/local-kind-checkout/1.0.0"
+
+    def test_checkout_admits_only_the_reviewed_linux_workload(self) -> None:
+        [checkout] = bundle.document(self.bundle_root, "registry.json")["entries"]
+        self.assertEqual(checkout["testId"], "checkout-api")
+        self.assertEqual(checkout["contractsVersion"], "0.13.0")
+        self.assertEqual(checkout["principals"], ["local-operator"])
+        self.assertNotIn("benchmark", checkout)
+        self.assertEqual(checkout["environment"]["id"], "local-kind-checkout-linux")
+        self.assertEqual(checkout["environment"]["version"], "1.0.0")
+        bundle.validate_checkout(self.bundle_root)
+
+    def test_inventory_rejects_unknown_directories_and_redirected_members(self) -> None:
+        for redirected in (False, True):
+            with self.subTest(redirected=redirected), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary) / "bundle"
+                shutil.copytree(self.bundle_root, root)
+                if redirected:
+                    (root / "README.md").unlink()
+                    (root / "README.md").symlink_to(self.bundle_root / "README.md")
+                else:
+                    (root / "unreviewed").mkdir()
+                with self.assertRaisesRegex(ValueError, "checkout inventory|redirected bundle"):
+                    bundle.validate_checkout(root)
+
+    def test_transfer_jobs_require_native_ephemeral_storage_bounds(self) -> None:
+        for name in ("jobs/analysis.yaml", "jobs/reporting.yaml"):
+            with self.subTest(name=name):
+                job = yaml.safe_load(bundle.read(self.bundle_root, name))
+                pod = job["spec"]["template"]["spec"]
+                for container in pod["initContainers"] + pod["containers"]:
+                    self.assertEqual(
+                        container["resources"]["requests"].get("ephemeral-storage"), "64Mi"
+                    )
+                    self.assertEqual(
+                        container["resources"]["limits"].get("ephemeral-storage"), "256Mi"
+                    )
+
+    def test_checkout_source_cannot_drift_even_if_checkout_is_updated_to_match(self) -> None:
+        historical_path = bundle.REBUILT.root.relative_to(bundle.ROOT)
+        name = "policies/checkout-smoke.json"
+        with tempfile.TemporaryDirectory() as temporary:
+            repository = Path(temporary)
+            source = repository / historical_path
+            shutil.copytree(bundle.REBUILT.root, source)
+            root = repository / "checkout"
+            shutil.copytree(self.bundle_root, root)
+            content = b" " + (source / name).read_bytes()
+            (source / name).write_bytes(content)
+            self.write_and_rehash(root, name, content)
+            with mock.patch.object(bundle, "ROOT", repository):
+                with self.assertRaisesRegex(ValueError, "reviewed checkout source checksum"):
+                    bundle.validate_checkout(root)
+
+    def test_self_consistently_rehashed_files_cannot_change_the_checkout_selection(self) -> None:
+        cases = (
+            ("registry.json", "checkout registry identity"),
+            ("identities/checkout-environment.json", "descriptor bytes differ"),
+            ("policies/checkout-smoke.json", "checkout source bytes differ"),
+        )
+        for name, diagnostic in cases:
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary) / "bundle"
+                shutil.copytree(self.bundle_root, root)
+                self.write_and_rehash(root, name, b" " + (root / name).read_bytes())
+                with self.assertRaisesRegex(ValueError, diagnostic):
+                    bundle.validate_checkout(root)
+
+    def write_and_rehash(self, root: Path, name: str, content: bytes) -> None:
+        (root / name).write_bytes(content)
+        provenance = bundle.document(root, "provenance.json")
+        provenance["files"][name] = inputs.digest(content)
+        (root / "provenance.json").write_bytes(inputs.encode(provenance))
