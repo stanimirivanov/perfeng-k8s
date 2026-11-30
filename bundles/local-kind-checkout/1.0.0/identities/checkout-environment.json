@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "id": "local-kind-checkout-linux",
+  "version": "1.0.0",
+  "platform": "linux-amd64",
+  "source": {
+    "repository": "https://github.com/stanimirivanov/k8s-infrastructure",
+    "gitSha": "a9b6eb0e69c6314a7b04c82e5c51f248be09229e"
+  },
+  "cluster": {
+    "configuration": "clusters/local-kind/iac-pilot/main.tf",
+    "sha256": "a5b5f7e0bf95a4fb8317dc2fe94174cc43a2763dfb81b7bda65c99b470365bf7",
+    "nodeImage": "kindest/node:v1.35.0@sha256:452d707d4862f52530247495d180205e029056831160e22870e37e3f6c1ac31f",
+    "nodes": [
+      {
+        "role": "control-plane",
+        "labels": {
+          "workload": "control-plane"
+        }
+      },
+      {
+        "role": "worker",
+        "labels": {
+          "workload": "performance-generator",
+          "perfeng.io/node-type": "generator"
+        }
+      },
+      {
+        "role": "worker",
+        "labels": {
+          "workload": "sut",
+          "perfeng.io/node-type": "sut"
+        }
+      }
+    ]
+  }
+}
