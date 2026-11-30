@@ -80,7 +80,7 @@ class RuntimeInputsTests(unittest.TestCase):
             if "benchmark" in entry:
                 paths.add(entry["benchmark"]["environmentFile"])
         expected = {
-            path.replace("/", "--"): (self.bundle_path / path).read_text(encoding="utf-8")
+            path.replace("/", "--"): (self.bundle_path / path).read_bytes().decode("utf-8")
             for path in paths
         }
         self.assertEqual(actual, expected)
@@ -115,6 +115,61 @@ class RequalifiedRuntimeInputsTests(RuntimeInputsTests):
         self.assertEqual(
             (self.package_path / "files/identities/environment.json").read_bytes(),
             (self.bundle_path / "identities/environment.json").read_bytes(),
+        )
+
+
+class CheckoutRuntimeInputsTests(RuntimeInputsTests):
+    bundle_path = ROOT / "bundles/local-kind-checkout/1.0.0"
+    package_path = ROOT / "packages/runtime-inputs/local-kind-checkout-1.0.0"
+    source_revision = "9d2c153608ce19552ada82291dd7c74cc118e44f"
+    registry_name = "perfeng-runtime-registry-dc50bed2238f"
+
+    def test_checkout_runtime_settings_keep_the_reviewed_process_policy(self) -> None:
+        self.assertEqual(
+            (self.package_path / "runtime.env").read_bytes(), (PACKAGE / "runtime.env").read_bytes()
+        )
+
+    def test_checkout_helm_mounts_use_rendered_configmaps_and_external_secrets(self) -> None:
+        registry_items = [
+            {"key": "registry.json", "path": "registry.json"},
+            {"key": "jobs--analysis.yaml", "path": "jobs/analysis.yaml"},
+            {"key": "jobs--checkout.json", "path": "jobs/checkout.json"},
+            {"key": "jobs--reporting.yaml", "path": "jobs/reporting.yaml"},
+            {"key": "policies--checkout-smoke.json", "path": "policies/checkout-smoke.json"},
+        ]
+        chart = deployment.render_control_plane(
+            f"runtimeConfigMap={RUNTIME_NAME}",
+            f"registryConfigMap={self.registry_name}",
+            "runtimeSecret=external-checkout-runtime",
+            "authenticationSecret=external-checkout-authentication",
+            "imagePullSecret=external-checkout-image-pull",
+            *(
+                f"registryItems[{index}].{key}={value}"
+                for index, item in enumerate(registry_items)
+                for key, value in item.items()
+            ),
+        )
+        self.assertFalse({"ConfigMap", "Secret"} & {obj["kind"] for obj in chart})
+        pod = deployment.object_by_kind(chart, "Deployment")["spec"]["template"]["spec"]
+        volumes = {volume["name"]: volume for volume in pod["volumes"]}
+        self.assertEqual(
+            pod["containers"][0]["envFrom"],
+            [
+                {"configMapRef": {"name": RUNTIME_NAME}},
+                {"secretRef": {"name": "external-checkout-runtime"}},
+            ],
+        )
+        self.assertEqual(
+            volumes["authentication"]["secret"]["secretName"], "external-checkout-authentication"
+        )
+        self.assertEqual(pod["imagePullSecrets"], [{"name": "external-checkout-image-pull"}])
+        self.assertEqual(
+            volumes["registry"]["configMap"],
+            {"name": self.registry_name, "items": registry_items},
+        )
+        configmaps = {obj["metadata"]["name"]: obj["data"] for obj in render(self.package_path)}
+        self.assertEqual(
+            set(configmaps[self.registry_name]), {item["key"] for item in registry_items}
         )
 
 
