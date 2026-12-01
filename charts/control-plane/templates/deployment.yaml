@@ -60,6 +60,10 @@ spec:
               value: {{ required "executionNamespace is required" .Values.executionNamespace | quote }}
             - name: PERFENG_AUTHENTICATION_FILE
               value: /etc/perfeng/auth/credentials.json
+            {{- if .Values.namedCheckoutSecret }}
+            - name: PERFENG_NAMED_CHECKOUT_CONFIG_FILE
+              value: /etc/perfeng/named-checkout/config.json
+            {{- end }}
             - name: PERFENG_REGISTRY_ROOT
               value: /etc/perfeng/registry
             - name: PERFENG_REGISTRY_MANIFEST
@@ -103,6 +107,16 @@ spec:
             - name: registry
               mountPath: /etc/perfeng/registry
               readOnly: true
+            {{- if .Values.namedCheckoutSecret }}
+            - name: named-checkout
+              mountPath: /etc/perfeng/named-checkout
+              readOnly: true
+            {{- end }}
+            {{- if .Values.postgresTrustConfigMap }}
+            - name: postgres-trust
+              mountPath: /etc/perfeng/postgres-trust
+              readOnly: true
+            {{- end }}
       volumes:
         - name: authentication
           secret:
@@ -118,3 +132,22 @@ spec:
               - key: {{ .key }}
                 path: {{ .path }}
               {{- end }}
+        {{- if .Values.namedCheckoutSecret }}
+        - name: named-checkout
+          secret:
+            secretName: {{ .Values.namedCheckoutSecret | quote }}
+            defaultMode: 288
+            items:
+              - key: config.json
+                path: config.json
+              - key: ca.pem
+                path: ca.pem
+        {{- end }}
+        {{- if .Values.postgresTrustConfigMap }}
+        - name: postgres-trust
+          configMap:
+            name: {{ .Values.postgresTrustConfigMap | quote }}
+            items:
+              - key: ca.pem
+                path: ca.pem
+        {{- end }}

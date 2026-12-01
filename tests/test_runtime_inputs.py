@@ -12,7 +12,7 @@ from typing import Any
 
 import yaml
 
-from scripts import deployment
+from scripts import deployment, kubernetes_bundle
 
 ROOT = Path(__file__).resolve().parents[1]
 BUNDLE = ROOT / "bundles/local-kind-integration/1.0.0"
@@ -170,6 +170,43 @@ class CheckoutRuntimeInputsTests(RuntimeInputsTests):
         configmaps = {obj["metadata"]["name"]: obj["data"] for obj in render(self.package_path)}
         self.assertEqual(
             set(configmaps[self.registry_name]), {item["key"] for item in registry_items}
+        )
+
+
+class NamedCheckoutRuntimeInputsTests(CheckoutRuntimeInputsTests):
+    bundle_path = ROOT / "bundles/local-kind-checkout/1.1.0"
+    package_path = ROOT / "packages/runtime-inputs/local-kind-checkout-1.1.0"
+    source_revision = "4bea55410b473524f842d55ba3944c484a935f39"
+    registry_name = "perfeng-runtime-registry-d6419600a209"
+
+    def test_candidate_bundle_preserves_the_reviewed_checkout_boundary(self) -> None:
+        provenance = json.loads((self.bundle_path / "provenance.json").read_bytes())
+        files = kubernetes_bundle.CHECKOUT_SOURCE_FILES | {
+            kubernetes_bundle.CHECKOUT_DESCRIPTOR,
+            "registry.json",
+        }
+        kubernetes_bundle.validate_checkout_inventory(
+            self.bundle_path, files | {"README.md", "provenance.json"}
+        )
+        self.assertEqual(
+            provenance["files"],
+            {
+                name: hashlib.sha256((self.bundle_path / name).read_bytes()).hexdigest()
+                for name in files
+            },
+        )
+        self.assertEqual(
+            provenance["controlPlaneValidator"]["gitSha"],
+            "1d031b227fd3828f910406e42e50c7986a0023b5",
+        )
+        (entry,) = json.loads((self.bundle_path / "registry.json").read_bytes())["entries"]
+        self.assertEqual(entry["testId"], "checkout-api")
+        self.assertNotIn("benchmark", entry)
+        self.assertIn("perfeng:named-checkout", entry["principals"])
+        self.assertEqual(entry["environment"]["version"], "1.1.0")
+        self.assertEqual(
+            entry["environment"]["sha256"],
+            provenance["files"][kubernetes_bundle.CHECKOUT_DESCRIPTOR],
         )
 
 

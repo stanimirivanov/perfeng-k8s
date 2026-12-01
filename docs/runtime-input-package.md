@@ -67,6 +67,31 @@ Deployment Lock and binds it to the live cluster before activation.
 Control Plane verifies the mounted inputs with its selected release and
 rehearses the integrated checkout selection on a disposable target.
 
+## Checkout-384 qualification candidate
+
+The [checkout 1.1.0 bundle](../bundles/local-kind-checkout/1.1.0/README.md) and
+[runtime package](../packages/runtime-inputs/local-kind-checkout-1.1.0/kustomization.yaml)
+are staged for the Control Plane #384 disposable rehearsal. The ConfigMaps
+record bundle-bearing revision `4bea55410b473524f842d55ba3944c484a935f39` in
+`perfeng.io/deployment-revision`. The runtime name remains
+`perfeng-control-plane-runtime-315a2eede8ff`, and the checkout registry data
+selects `perfeng-runtime-registry-d6419600a209`. The same five paths are
+mounted from the checkout registry ConfigMap.
+
+Select chart `charts/control-plane` 0.5.0 at the package-bearing revision.
+For checkout-384, set `namedCheckoutSecret` to the Environment-managed Secret
+containing `config.json` and the issuer `ca.pem`, and `postgresTrustConfigMap`
+to the Environment-managed ConfigMap containing the PostgreSQL `ca.pem`.
+The chart mounts both read-only at `/etc/perfeng/named-checkout` and
+`/etc/perfeng/postgres-trust`. Environment provides those objects, the runtime
+DSN with `sslmode=verify-full`, and the separate image-pull and authentication
+Secrets. The values are optional for other chart users.
+
+The qualification uses the published image recorded in the bundle guide.
+Preserve the bundle-bearing commit when transferring or reviewing this
+candidate so the ConfigMap provenance resolves. Environment supplies its
+separate reviewed activation and target binding.
+
 ## Requalified package 1.0.1
 
 [local-kind-integration-1.0.1](../packages/runtime-inputs/local-kind-integration-1.0.1/kustomization.yaml)
