@@ -93,8 +93,14 @@ chart and mounted bytes were used in the Control Plane #384 live qualification.
 The bundle provenance lists SHA-256 for all ten registry members and identifies
 the original checkout 1.0.0 source and the selected Control Plane validator
 source. The provenance revision is an ancestor of the deployment revision.
-Keep both commits reachable and pin the deployment revision when selecting the
-chart and package. [Checkout provenance]
+Keep the remote `refs/heads/qualification/checkout-384` branch at the exact
+deployment revision if PR #77 is squash-merged or rebased. A merge that
+preserves both commits in the target branch history also keeps the pins
+reachable after the PR branch is deleted. Before downstream selection, fetch
+the retained qualification ref or the merged target branch and use
+`git merge-base --is-ancestor` to verify that both pinned revisions are
+reachable from it. Pin the deployment revision when selecting the chart and
+package. [Checkout provenance]
 
 | Contract surface | Bundle, API and source pin |
 |:--|:--|

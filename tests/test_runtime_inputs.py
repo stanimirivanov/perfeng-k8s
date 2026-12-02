@@ -180,7 +180,12 @@ class NamedCheckoutRuntimeInputsTests(CheckoutRuntimeInputsTests):
     registry_name = "perfeng-runtime-registry-d6419600a209"
 
     def test_candidate_bundle_preserves_the_reviewed_checkout_boundary(self) -> None:
-        provenance = json.loads((self.bundle_path / "provenance.json").read_bytes())
+        provenance_bytes = (self.bundle_path / "provenance.json").read_bytes()
+        self.assertEqual(
+            hashlib.sha256(provenance_bytes).hexdigest(),
+            "d493361fa7ee88575cb23d43c75f7880cf5291fb3fb51f4459d2738cea2dbe48",
+        )
+        provenance = json.loads(provenance_bytes)
         files = kubernetes_bundle.CHECKOUT_SOURCE_FILES | {
             kubernetes_bundle.CHECKOUT_DESCRIPTOR,
             "registry.json",
@@ -202,7 +207,7 @@ class NamedCheckoutRuntimeInputsTests(CheckoutRuntimeInputsTests):
         (entry,) = json.loads((self.bundle_path / "registry.json").read_bytes())["entries"]
         self.assertEqual(entry["testId"], "checkout-api")
         self.assertNotIn("benchmark", entry)
-        self.assertIn("perfeng:named-checkout", entry["principals"])
+        self.assertEqual(entry["principals"], ["local-operator", "perfeng:named-checkout"])
         self.assertEqual(entry["environment"]["version"], "1.1.0")
         self.assertEqual(
             entry["environment"]["sha256"],

@@ -49,6 +49,44 @@ class DeploymentValidationTests(unittest.TestCase):
             {"name": "external-postgres-ca", "items": [{"key": "ca.pem", "path": "ca.pem"}]},
         )
 
+    def test_external_trust_material_is_selected_independently(self) -> None:
+        checkout_env = "PERFENG_NAMED_CHECKOUT_CONFIG_FILE"
+        optional_volumes = {"named-checkout", "postgres-trust"}
+        for overrides, expected_volumes, expected_env in (
+            ((), set(), set()),
+            (("namedCheckoutSecret=external-named-checkout",), {"named-checkout"}, {checkout_env}),
+            (("postgresTrustConfigMap=external-postgres-ca",), {"postgres-trust"}, set()),
+        ):
+            with self.subTest(overrides=overrides):
+                objects = deployment.render_control_plane(*overrides)
+                pod = deployment.object_by_kind(objects, "Deployment")["spec"]["template"]["spec"]
+                container = pod["containers"][0]
+                self.assertEqual(
+                    {volume["name"] for volume in pod["volumes"]} & optional_volumes,
+                    expected_volumes,
+                )
+                self.assertEqual(
+                    {mount["name"] for mount in container["volumeMounts"]} & optional_volumes,
+                    expected_volumes,
+                )
+                self.assertEqual(
+                    {entry["name"] for entry in container["env"]} & {checkout_env}, expected_env
+                )
+
+    def test_invalid_external_trust_material_names_are_rejected(self) -> None:
+        for value in ("namedCheckoutSecret", "postgresTrustConfigMap"):
+            with self.subTest(value=value):
+                deployment.helm(
+                    "template",
+                    "control-plane",
+                    str(deployment.CONTROL_PLANE_CHART),
+                    "--values",
+                    str(deployment.CONTROL_PLANE_VALUES),
+                    "--set-string",
+                    f"{value}=other/config",
+                    succeeds=False,
+                )
+
     def test_mutable_control_plane_image_is_rejected(self) -> None:
         deployment.helm(
             "template",
