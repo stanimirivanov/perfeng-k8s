@@ -2,6 +2,7 @@
 
 ## TL;DR
 
+- For the named-user checkout demo, select the exact chart and package revisions in the [1.1.0 release handoff](#named-user-checkout-package-110).
 - `packages/runtime-inputs/local-kind-checkout-1.0.0` is the Linux checkout-only candidate for the #434 review.
 - `packages/runtime-inputs/local-kind-integration-1.0.0` renders the two existing immutable non-secret ConfigMaps.
 - The new 1.0.1 package is prepared for the rebuilt cluster; downstream environment selection requires a separate review.
@@ -67,30 +68,103 @@ Deployment Lock and binds it to the live cluster before activation.
 Control Plane verifies the mounted inputs with its selected release and
 rehearses the integrated checkout selection on a disposable target.
 
-## Checkout-384 qualification candidate
+## Named-user checkout package 1.1.0
 
-The [checkout 1.1.0 bundle](../bundles/local-kind-checkout/1.1.0/README.md) and
-[runtime package](../packages/runtime-inputs/local-kind-checkout-1.1.0/kustomization.yaml)
-are staged for the Control Plane #384 disposable rehearsal. The ConfigMaps
-record bundle-bearing revision `4bea55410b473524f842d55ba3944c484a935f39` in
-`perfeng.io/deployment-revision`. The runtime name remains
-`perfeng-control-plane-runtime-315a2eede8ff`, and the checkout registry data
-selects `perfeng-runtime-registry-d6419600a209`. The same five paths are
-mounted from the checkout registry ConfigMap.
+Select the [checkout Runtime Input Package] and [checkout Runtime Registry Bundle]
+for the named-user demo at the exact package-bearing commit below. The same
+chart and mounted bytes were used in the Control Plane #384 live qualification.
+[Packaging #76] · [Control Plane #384 qualification receipt]
 
-Select chart `charts/control-plane` 0.5.0 at the package-bearing revision.
-For checkout-384, set `namedCheckoutSecret` to the Environment-managed Secret
-containing `config.json` and the issuer `ca.pem`, and `postgresTrustConfigMap`
-to the Environment-managed ConfigMap containing the PostgreSQL `ca.pem`.
-The chart mounts both read-only at `/etc/perfeng/named-checkout` and
-`/etc/perfeng/postgres-trust`. Environment provides those objects, the runtime
-DSN with `sslmode=verify-full`, and the separate image-pull and authentication
-Secrets. The values are optional for other chart users.
+### Immutable source and deployment pins
 
-The qualification uses the published image recorded in the bundle guide.
-Preserve the bundle-bearing commit when transferring or reviewing this
-candidate so the ConfigMap provenance resolves. Environment supplies its
-separate reviewed activation and target binding.
+| Selection | Pin |
+|:--|:--|
+| Packaging repository | `https://github.com/stanimirivanov/perfeng-k8s` |
+| Deployment revision | [`8678185529e58226663d6d253b19c9423fed6e4e`][Checkout deployment commit] |
+| Chart | `charts/control-plane` 0.5.0, Git tree `f2c96508dc6f8fcc148a25bc78059118bb1f98d3` |
+| Bundle | `bundles/local-kind-checkout/1.1.0`, Git tree `e71b6d8d28637dc09ea8853ffba19a1c0567c500` |
+| Runtime package | `packages/runtime-inputs/local-kind-checkout-1.1.0`, Git tree `80ff0bc1852d56000a3bff72d8f0412a0fbc73f8` |
+| Bundle-bearing provenance revision | `4bea55410b473524f842d55ba3944c484a935f39` |
+| Bundle provenance SHA-256 | [`provenance.json`][Checkout provenance], `d493361fa7ee88575cb23d43c75f7880cf5291fb3fb51f4459d2738cea2dbe48` |
+| Registry manifest SHA-256 | `3177f8c8dd425386bd4673c925f71045b4cf761629f61b36e0fd4345f7e80b26` |
+| Control Plane source | `1d031b227fd3828f910406e42e50c7986a0023b5` |
+| Control Plane image | `ghcr.io/stanimirivanov/perfeng-control-plane@sha256:2eecee71078c1071eefcc48288f242701062dff5ed2c06b2d94548348c8a7bc7` (`linux/amd64`) |
+
+The bundle provenance lists SHA-256 for all ten registry members and identifies
+the original checkout 1.0.0 source and the selected Control Plane validator
+source. The provenance revision is an ancestor of the deployment revision.
+Keep both commits reachable and pin the deployment revision when selecting the
+chart and package. [Checkout provenance]
+
+| Contract surface | Bundle, API and source pin |
+|:--|:--|
+| Registry entries and checkout producers | Contracts 0.13.0, `badd9206a88a48042dda54a25c6e362088d23858` |
+| CreateRun and Run snapshots | Contracts 0.21.0, Run API 0.4.0, `143daa58774d8807f1745f8410ccab8b610170a0` |
+| Named-reader operations | Contracts 0.30.0, Run API 0.7.0, `22d2638d4983abafe845d63a228e523bd30d2e00` |
+
+The registry selects the `checkout-api` smoke entry with policy 1.0.0
+(`e64925fbc0c95880be672687c123a182917d129bc472edff07cac3e1f699abf1`),
+workload `checkout-smoke` 1.0.0, catalogue `platform-tests` 1.2.0 and
+environment `local-kind-checkout-linux` 1.1.0. The entry allows
+`perfeng:named-checkout` and `local-operator`. It reuses the kind node,
+checkout candidate, k6, analysis/reporting and transfer image digests listed
+for 1.0.0 above, with k6 2.2.0 at source
+`a916ef3bcbfe9337504bdba6ddddcafe46f32b81` and perfeng-analysis 0.8.1 at
+source `4eba58456f9b8dd3e75e2e986da60db51b13fb99`. [Checkout Runtime Registry Bundle]
+
+### Rendered resources
+
+Render the package with `kubectl kustomize packages/runtime-inputs/local-kind-checkout-1.1.0`.
+It produces two immutable ConfigMaps in `perf-platform`, labeled
+`app.kubernetes.io/managed-by: perfeng-environment` and annotated
+`perfeng.io/deployment-revision: 4bea55410b473524f842d55ba3944c484a935f39`.
+
+| ConfigMap | SHA-256 of sorted compact JSON of its complete data map |
+|:--|:--|
+| `perfeng-control-plane-runtime-315a2eede8ff` | `315a2eede8ffd1d3ea85c55657ad658b6decf7cbec87029b7b6e1b0b6e6e55db` |
+| `perfeng-runtime-registry-d6419600a209` | `d6419600a209b115d28b13435a0638fac6603b5b7c2d0e79bfe213ac9e794ef3` |
+
+Use these names for `runtimeConfigMap` and `registryConfigMap` and the same
+five `registryItems` mappings listed for 1.0.0 above. Use the qualified image
+digest, release name `control-plane`, release namespace `perf-platform` and
+`executionNamespace: perf-generators`. Helm renders the `control-plane`
+Deployment, Service and ServiceAccount in `perf-platform` and the
+`control-plane-job-controller` Role and RoleBinding in `perf-generators`.
+The binding grants the ServiceAccount the scoped Job and Pod permissions used
+for checkout. The registry has one checkout entry, and the graph excludes a
+benchmark dispatcher and its authority.
+
+Set `namedCheckoutSecret` to the Environment-managed Secret containing
+`config.json` and the issuer `ca.pem`, and `postgresTrustConfigMap` to the
+Environment-managed ConfigMap containing the PostgreSQL `ca.pem`. Helm
+mounts them read-only at `/etc/perfeng/named-checkout` and
+`/etc/perfeng/postgres-trust`, respectively. Environment supplies the runtime
+DSN with `sslmode=verify-full` and the separate runtime, authentication and
+image-pull Secret references. Run `helm lint --strict` and `helm template`
+with the same selection before reviewing the Deployment Lock.
+
+### Qualification and downstream selection
+
+`make runtime-registry` checks the candidate alongside historical bundles
+with the repository-pinned Control Plane source validator. The qualified
+image's runtime loader accepted the five rendered files, the
+candidate bundle, eight historical bundles and the repository fixture. The
+loader refused a missing policy reference. The provenance checksum gate
+refused a policy byte change even when the changed file still parsed.
+
+On the disposable checkout target, named machine admission returned HTTP
+`201` and the Run reached `COMPLETED`. The named reader received HTTP `200`
+for Run detail, the artifact list and the original Analysis Report, whose
+bytes matched the registered SHA-256. An unrelated reader received `404`
+on all three endpoints. After the grant was revoked, the first report request
+with the same unexpired token and the later Run detail and artifact list
+requests all returned `404`. [Control Plane #384 qualification receipt]
+
+Environment owns the Deployment Lock, local trust, routes, credentials,
+Service grants and activation. For its independent review, retrieve the
+exact revision, compare the pinned Git trees and provenance hashes, then
+render and compare the ConfigMap data and chart references before binding
+the lock to the target. [Environment #439]
 
 ## Requalified package 1.0.1
 
@@ -170,3 +244,11 @@ credential rotation are outside this slice.
 
 [Packaging #74]: https://github.com/stanimirivanov/perfeng-k8s/issues/74
 [ADR 0005]: adr/0005-separate-checkout-package-from-benchmark-qualification.md
+
+[Packaging #76]: https://github.com/stanimirivanov/perfeng-k8s/issues/76
+[Control Plane #384 qualification receipt]: https://github.com/stanimirivanov/perfeng-control-plane/issues/384#issuecomment-7329989515
+[Checkout deployment commit]: https://github.com/stanimirivanov/perfeng-k8s/commit/8678185529e58226663d6d253b19c9423fed6e4e
+[Checkout Runtime Input Package]: ../packages/runtime-inputs/local-kind-checkout-1.1.0/kustomization.yaml
+[Checkout Runtime Registry Bundle]: ../bundles/local-kind-checkout/1.1.0/README.md
+[Checkout provenance]: ../bundles/local-kind-checkout/1.1.0/provenance.json
+[Environment #439]: https://github.com/stanimirivanov/perfeng-environment/issues/439
