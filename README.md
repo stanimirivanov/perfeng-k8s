@@ -8,8 +8,8 @@
   policy and authorized principals.
 - Charts require externally managed environment configuration and credentials and preserve
   least-privilege workload boundaries.
-- Synthetic fixtures are never deployable; local kind/Argo CD composition belongs to
-  `perfeng-environment`.
+- Use published package inputs for deployments. Perfeng Deploy owns release selection and
+  target activation. Environment supports existing paths through their reviewed cutover.
 - Run `make validate`; bundle changes also require `make runtime-registry` with the exact pinned
   clean control-plane checkout.
 
@@ -20,16 +20,16 @@ Use the [documentation map](docs/README.md) to route implementation work. The
 [coding harness](docs/development/harness.md) defines verification tiers and the
 [dependency policy](docs/development/dependency-policy.md) defines admission and update rules.
 
-This repository owns environment-specific, production-oriented composition:
+This repository owns the packaging inputs consumed by deployment releases:
 
 - immutable runtime registry bundles accepted by `perfeng-control-plane`;
 - Kubernetes resources and release overlays for shared environments;
-- the exact platform component versions promoted together;
-- deployment validation and promotion policy.
+- the exact component versions and digests bound into a published package;
+- package validation and promotion evidence.
 
-It does not own application code, contracts, runner implementations, or the
-disposable local kind environment. Those remain in their component repositories
-and in `perfeng-environment`.
+[Perfeng Deploy](https://github.com/stanimirivanov/perfeng-deploy) selects those immutable packages
+for a target and qualifies installation and recovery. Publishing a package and activating it
+are separate owner decisions. Packaging #78 supplies the second policy for the named checkout.
 
 ## Current scope
 
