@@ -32,8 +32,9 @@ Secrets, live-cluster reconciliation or the disposable local kind environment.
 - Charts require callers to supply environment selection and externally managed configuration and
   credentials.
 - Synthetic values and files under `testdata` prove validation only and are never deployment input.
-- `perfeng-environment` owns local composition and Argo CD bootstrap; the control plane owns runtime
-  interpretation of the registry bundle.
+- `perfeng-deploy` selects published packages for installable releases and owns workload root enrollment.
+  Infrastructure owns Argo CD installation. Environment supports existing deployment paths through
+  reviewed cutover. The control plane owns runtime interpretation of the registry bundle.
 
 ## Deployment and implementation rules
 
