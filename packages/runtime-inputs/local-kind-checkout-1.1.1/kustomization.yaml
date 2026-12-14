@@ -1,0 +1,27 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: perf-platform
+generatorOptions:
+  disableNameSuffixHash: true
+  labels:
+    app.kubernetes.io/managed-by: perfeng-environment
+  annotations:
+    perfeng.io/deployment-revision: ddf30f7b82df3467c5ba7b0a308fe7a08970e70b
+configMapGenerator:
+  - name: perfeng-control-plane-runtime-315a2eede8ff
+    envs:
+      - runtime.env
+  - name: perfeng-runtime-registry-39853dea6c97
+    files:
+      - jobs--analysis.yaml=files/jobs/analysis.yaml
+      - jobs--checkout.json=files/jobs/checkout.json
+      - jobs--reporting.yaml=files/jobs/reporting.yaml
+      - policies--checkout-smoke.json=files/policies/checkout-smoke.json
+      - registry.json=files/registry.json
+patches:
+  - target:
+      kind: ConfigMap
+    patch: |-
+      - op: add
+        path: /immutable
+        value: true
