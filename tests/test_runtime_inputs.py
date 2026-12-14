@@ -215,5 +215,31 @@ class NamedCheckoutRuntimeInputsTests(CheckoutRuntimeInputsTests):
         )
 
 
+class AnonymousCheckoutRuntimeInputsTests(CheckoutRuntimeInputsTests):
+    bundle_path = ROOT / "bundles/local-kind-checkout/1.1.1"
+    package_path = ROOT / "packages/runtime-inputs/local-kind-checkout-1.1.1"
+    source_revision = "ddf30f7b82df3467c5ba7b0a308fe7a08970e70b"
+    registry_name = "perfeng-runtime-registry-39853dea6c97"
+
+    def test_only_execution_pull_references_change(self) -> None:
+        previous = NamedCheckoutRuntimeInputsTests.bundle_path
+        provenance = json.loads((self.bundle_path / "provenance.json").read_bytes())
+        original = json.loads((previous / "provenance.json").read_bytes())
+        self.assertEqual(provenance["files"].keys(), original["files"].keys())
+        self.assertEqual(provenance["controlPlaneValidator"], original["controlPlaneValidator"])
+        for path, digest in provenance["files"].items():
+            with self.subTest(path=path):
+                data = (self.bundle_path / path).read_bytes()
+                self.assertEqual(hashlib.sha256(data).hexdigest(), digest)
+                old = (previous / path).read_bytes()
+                if path.startswith("jobs/"):
+                    job = yaml.safe_load(old)
+                    refs = job["spec"]["template"]["spec"].pop("imagePullSecrets")
+                    self.assertEqual(refs, [{"name": "perfeng-execution-registry"}])
+                    self.assertEqual(yaml.safe_load(data), job)
+                else:
+                    self.assertEqual(data, old)
+
+
 if __name__ == "__main__":
     unittest.main()
